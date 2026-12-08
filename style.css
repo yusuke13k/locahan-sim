@@ -1,0 +1,188 @@
+/* ロケハンシム UI
+   トーン：撮影現場のモニター。グラファイトの地にタリーランプの赤、太陽要素だけ金色。 */
+:root{
+  --bg:#121417;--bg2:#1a1d22;--bg3:#23272e;--line:#2f343c;--ink:#e9ecef;--mute:#9aa3ad;
+  --acc:#ff4d2e;--acc2:#ff7a5c;--sun:#ffc23d;--blue:#4f7cff;--ok:#3ccf91;
+  --r:10px;--panel:380px;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 "IBM Plex Sans JP",system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI",sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--bg3);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:38px;cursor:pointer;transition:background .15s,border-color .15s}
+button:hover{border-color:#4a515c}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc2);outline-offset:1px}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+button.primary:hover{background:#ff6446}
+button.wide{width:100%;margin-top:10px}
+input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%;min-height:38px;font-size:16px}
+@media(min-width:900px){input,select,textarea{font-size:14px}}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc);min-height:28px}
+input[type=checkbox]{width:auto;min-height:auto;accent-color:var(--acc)}
+
+.top{height:52px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 12px;border-bottom:1px solid var(--line);background:var(--bg2)}
+.brand{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.brand svg{width:22px;height:22px;color:var(--acc)}
+.brand b{font-size:16px;letter-spacing:.02em}
+.brand span{color:var(--mute);font-size:12px}
+.tools{display:flex;gap:6px;overflow-x:auto}
+.tools button{white-space:nowrap;padding:6px 10px;min-height:34px;font-size:13px}
+.tg.on{border-color:var(--acc);color:#fff;background:#3a1f1a}
+
+.app{display:grid;grid-template-columns:minmax(0,1fr) var(--panel);height:calc(100% - 52px)}
+.stage{display:grid;grid-template-rows:1fr 10px 1fr;min-height:0}
+.plan,.camview{position:relative;overflow:hidden;min-height:0}
+#plan{position:absolute;inset:0}
+.splitter{background:var(--bg2);border-block:1px solid var(--line);cursor:row-resize;display:grid;place-items:center;touch-action:none}
+.splitter i{width:44px;height:4px;border-radius:4px;background:#4a515c}
+.camview{background:#0b0c0e}
+#view3d{position:absolute;inset:0}
+#view3d.blur canvas{filter:blur(var(--blur,0px))}
+#tint{position:absolute;inset:0;pointer-events:none;transition:background .3s}
+.panel{background:var(--bg2);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line)}
+.tabs button{border:0;border-radius:0;background:none;color:var(--mute);border-bottom:2px solid transparent;min-height:40px;padding:6px 4px;font-size:13px}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--acc)}
+#shotCount{display:inline-block;margin-left:4px;font-size:11px;color:var(--acc2)}
+.pane{display:none;padding:4px 16px 24px;overflow-y:auto;flex:1}
+.pane.on{display:block}
+h3{font-size:12px;color:var(--mute);font-weight:500;margin:18px 0 8px;letter-spacing:.04em}
+.row{display:flex;gap:6px}.row button{flex:none}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+.note{color:var(--mute);font-size:12px;margin:6px 0 0}
+.lbl{display:block;color:var(--mute);font-size:12px;margin-top:10px}
+.lbl select,.lbl input:not([type=range]){margin-top:4px}
+.lbl output{color:var(--ink);font:500 13px "IBM Plex Mono",monospace;float:right}
+.chk{display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--mute);font-size:13px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:12px 0 0;font-size:13px}
+.kv dt{color:var(--mute)}
+.kv dd{margin:0;text-align:right;font-family:"IBM Plex Mono",monospace;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kv dd.hl{color:var(--sun)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips button{min-height:32px;padding:4px 10px;font-size:12px;border-radius:999px}
+.chips button.on{border-color:var(--acc);color:#fff}
+.results{list-style:none;margin:6px 0 0;padding:0;max-height:220px;overflow-y:auto}
+.results li button{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;font-size:13px;padding:8px 4px}
+.results li button small{display:block;color:var(--mute)}
+.spots{display:grid;gap:6px;margin-top:8px}
+.spots button{text-align:left;font-size:13px}
+.spots button small{display:block;color:var(--mute);font-size:11.5px}
+.links{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.links a{display:flex;align-items:center;justify-content:center;text-align:center;min-height:38px;border:1px solid var(--line);border-radius:8px;color:var(--ink);text-decoration:none;font-size:12.5px;background:var(--bg3)}
+.links a:hover{border-color:var(--acc)}
+.chart{position:relative;height:170px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r)}
+.chart svg{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+.legend{display:flex;gap:6px;align-items:center;font-size:11.5px;color:var(--mute);margin-top:6px}
+.lg{display:inline-block;width:12px;height:8px;border-radius:2px}.lg.gold{background:rgba(255,194,61,.45)}.lg.blue{background:rgba(79,124,255,.45);margin-left:8px}
+.shots{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.shots li{border:1px solid var(--line);border-radius:var(--r);padding:10px;background:var(--bg)}
+.shots .t{font-weight:700}
+.shots .m{color:var(--mute);font-size:12px;font-family:"IBM Plex Mono",monospace}
+.shots .memo{font-size:12.5px;margin-top:4px;white-space:pre-wrap}
+.shots .a{display:flex;gap:6px;margin-top:8px}
+.shots .a button{min-height:32px;padding:4px 10px;font-size:12px}
+.shots .empty{color:var(--mute);border-style:dashed;text-align:center}
+.filebtn{display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px;background:var(--bg3);min-height:38px;cursor:pointer;font-size:14px}
+.filebtn input{display:none}
+textarea{margin-top:6px;resize:vertical}
+
+/* 地図上の要素 */
+.mk{cursor:grab;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+.modehint{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);background:var(--acc);color:#fff;padding:6px 14px;border-radius:999px;font-weight:700;font-size:13px}
+.timebar{position:absolute;left:10px;right:58px;top:10px;display:flex;align-items:center;gap:8px;background:rgba(18,20,23,.9);border:1px solid var(--line);border-radius:var(--r);padding:6px 10px;max-width:720px;margin:0 auto}
+.timebar input[type=date]{width:auto;min-height:34px;padding:4px 6px;font-size:14px;color-scheme:dark}
+.timebar input[type=range]{flex:1}
+.timebar output{font:500 15px "IBM Plex Mono",monospace;color:var(--sun);white-space:nowrap}
+.icon{min-height:34px;width:38px;padding:0}
+
+/* カメラビューのフレーム */
+#frame{position:absolute;inset:0;pointer-events:none}
+.fbox{position:absolute;box-shadow:0 0 0 100vmax rgba(0,0,0,.58);outline:1.5px solid rgba(255,255,255,.85)}
+.th{position:absolute;background:rgba(255,255,255,.3)}
+.th.v1,.th.v2{top:0;bottom:0;width:1px}.th.v1{left:33.33%}.th.v2{left:66.66%}
+.th.h1,.th.h2{left:0;right:0;height:1px}.th.h1{top:33.33%}.th.h2{top:66.66%}
+.cross{position:absolute;left:50%;top:50%;width:16px;height:16px;transform:translate(-50%,-50%)}
+.cross::before,.cross::after{content:"";position:absolute;background:rgba(255,255,255,.75)}
+.cross::before{left:7.5px;top:0;width:1px;height:16px}.cross::after{top:7.5px;left:0;height:1px;width:16px}
+.vinfo{position:absolute;left:8px;bottom:6px;right:8px;font:500 11.5px "IBM Plex Mono",monospace;color:#fff;text-shadow:0 1px 3px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lab{position:absolute;transform:translate(-50%,-100%);font:500 12px "IBM Plex Sans JP",sans-serif;color:#fff;text-shadow:0 1px 3px #000,0 0 2px #000;white-space:nowrap}
+.camview{cursor:grab;touch-action:none}
+.camview.drag{cursor:grabbing}
+.vctl{position:absolute;right:10px;top:10px;display:flex;gap:6px}
+.vctl button{background:rgba(18,20,23,.85);min-height:34px;font-size:12.5px;padding:4px 10px}
+.vhint{position:absolute;right:12px;bottom:4px;margin:0;font-size:11px;color:rgba(255,255,255,.55);pointer-events:none}
+.movehud{position:absolute;left:10px;top:10px;background:rgba(18,20,23,.88);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:700}
+.movehud .rec{color:var(--acc);margin-right:6px}
+.vstatus{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(18,20,23,.9);padding:10px 16px;border-radius:var(--r);font-size:13px}
+
+/* 平面図のマーカー */
+.mk.cam{width:34px;height:34px;border-radius:9px;background:var(--acc);border:2px solid #fff;display:grid;place-items:center}
+.mk.cam svg{width:20px;height:20px;color:#fff}
+.mk.tgt{width:34px;height:34px;border-radius:50%;background:transparent;border:3px solid #fff;box-shadow:0 0 0 2px var(--acc),inset 0 0 0 1px rgba(0,0,0,.3);display:grid;place-items:center;position:relative;pointer-events:none}
+.mk.tgt::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--acc)}
+.mk.tgt b{pointer-events:auto;cursor:grab;position:absolute;top:35px;left:50%;transform:translateX(-50%);background:#fff;color:#1d2330;font:700 11px "IBM Plex Mono",monospace;padding:1px 6px;border-radius:999px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.mk.obj{width:24px;height:24px;border-radius:50%;border:2px solid #fff;color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;cursor:grab;box-shadow:0 1px 5px rgba(0,0,0,.5)}
+.mk.obj.sel{outline:3px solid var(--sun);outline-offset:1px}
+.sunlab{padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;color:#fff;white-space:nowrap;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.sunlab.rise{background:#e98a1f}.sunlab.set{background:#c94a2a}
+.sunlab.moon{background:rgba(30,34,44,.9);border:1px solid #9aa3ad;font-weight:500}
+.sundot{width:16px;height:16px;border-radius:50%;background:#ffd34d;border:2px solid #fff3c4;box-shadow:0 0 10px #ffd34d;pointer-events:none}
+.moondot{width:14px;height:14px;border-radius:50%;background:#e9edf2;border:2px solid #6b7480;pointer-events:none}
+
+/* 人・物 */
+.objadd{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.objadd button{font-size:12.5px;padding:6px 4px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.objadd button.on{border-color:var(--sun)}
+.objadd i{font-style:normal;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;color:#fff}
+.objlist{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+.objlist li{border:1px solid var(--line);border-radius:var(--r);padding:8px 10px;background:var(--bg)}
+.objlist li.sel{border-color:var(--sun)}
+.objlist .h{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.objlist .h b{font-size:13px}.objlist .h small{color:var(--mute);font:500 11.5px "IBM Plex Mono",monospace}
+.objlist .c{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}
+.objlist .c label{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}
+.objlist .c input[type=range]{width:120px}
+.objlist .c button{min-height:30px;padding:2px 10px;font-size:12px}
+.objlist .empty{color:var(--mute);border-style:dashed;text-align:center;font-size:13px}
+
+/* カメラワーク */
+.mgroup{margin-top:14px}
+.mgroup h4{margin:0 0 6px;font-size:13px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.mcards{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.mcard{text-align:left;padding:8px 10px;display:grid;gap:1px;min-height:64px}
+.mcard b{font-size:13px}.mcard span{font-size:11.5px;color:var(--mute)}.mcard em{font-style:normal;font-size:11.5px;color:var(--acc2);font-weight:700}
+.mcard.on{border-color:var(--acc);background:#2a1b18}
+
+/* APIキー入力 */
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:60;padding:16px}
+.dlg[hidden]{display:none}
+.dlgbox{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:20px;max-width:440px;width:100%}
+.dlgbox h2{margin:0 0 8px;font-size:17px}
+.dlgbox p{font-size:13px;color:var(--mute);margin:0 0 8px}
+.dlgbox a{color:var(--acc2)}
+.linkbtn{background:none;border:0;color:var(--mute);font-size:12px;text-decoration:underline;margin-top:8px;padding:4px 0;min-height:auto}
+.gcredit{position:absolute;right:8px;bottom:6px;background:rgba(255,255,255,.85);color:#222;font-size:11px;padding:1px 6px;border-radius:3px;pointer-events:none;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sel{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);white-space:nowrap}
+.sel select{min-height:32px;padding:3px 6px;font-size:12.5px;width:auto}
+
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:#fff;color:#111;padding:10px 16px;border-radius:999px;font-weight:500;opacity:0;pointer-events:none;transition:.25s;z-index:50;max-width:90vw}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.maplibregl-ctrl-attrib{font-size:10px}
+
+@media(max-width:820px){
+  body{overflow:auto}
+  .app{grid-template-columns:1fr;height:auto}
+  .stage{grid-template-rows:40vh 38vh!important}
+  .splitter{display:none}
+  .vhint{display:none}
+  .panel{border-left:0;border-top:1px solid var(--line);overflow:visible}
+  .pane{overflow:visible}
+  .brand span{display:none}
+  .top{padding:0 8px}
+  .tools button{padding:5px 8px;font-size:12px}
+  .timebar{top:6px;left:6px;right:52px}
+  .timebar input[type=date]{max-width:132px}
+}
+@media(max-width:520px){.brand b{display:none}.sel>span{display:none}.sel select{max-width:110px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

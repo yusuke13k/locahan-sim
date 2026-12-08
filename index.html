@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ロケハンシム — 構図チェック・シミュレータ</title>
+<meta name="description" content="地図上でカメラ・人・車を配置し、レンズ画角どおりのカメラ視点と太陽光、カメラワークを確認できるロケハン前の構図チェックツール。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 10l6-3v10l-6-3z" fill="currentColor"/></svg><b>ロケハンシム</b><span>構図チェック v0.2</span></div>
+  <div class="tools">
+    <label class="sel" title="下段カメラビューの3D表示"><span>3D</span><select id="sEngine"><option value="maplibre">標準（OSM建物）</option><option value="google">Google フォトリアル</option></select></label>
+    <label class="sel" title="上段の平面図の背景"><span>平面図</span><select id="sBase"><option value="auto">航空写真（自動）</option><option value="gsi">地理院 写真</option><option value="esri">Esri 写真</option><option value="map">地図</option></select></label>
+    <button class="tg on" id="tLight" title="時刻に応じた光と色">光の再現</button>
+  </div>
+</header>
+
+<div class="app">
+  <main class="stage" id="stage">
+    <section class="plan" id="planWrap">
+      <div id="plan" aria-label="平面図"></div>
+      <div class="modehint" id="modeHint" hidden></div>
+      <div class="gcredit" id="gCredit" hidden>Google</div>
+      <div class="timebar">
+        <button id="bPlay" class="icon" title="時刻を再生">▶</button>
+        <input type="date" id="iDate" aria-label="撮影日">
+        <input type="range" id="iTime" min="0" max="1439" step="1" aria-label="時刻">
+        <output id="oTime">--:--</output>
+      </div>
+    </section>
+    <div class="splitter" id="splitter" role="separator" aria-label="上下の境界をドラッグで調整"><i></i></div>
+    <section class="camview" id="camWrap">
+      <div id="view3d"></div>
+      <div id="tint"></div>
+      <div id="frame"><div class="fbox" id="fbox"><i class="th v1"></i><i class="th v2"></i><i class="th h1"></i><i class="th h2"></i><i class="cross"></i>
+        <div class="vinfo" id="vInfo"></div></div></div>
+      <div id="labels"></div>
+      <div class="movehud" id="moveHud" hidden></div>
+      <div class="vstatus" id="vStatus" hidden></div>
+      <div class="vctl">
+        <button id="bShot" title="フレーム内を画像保存">画像保存</button>
+      </div>
+      <p class="vhint">ドラッグで向き・ホイールで焦点距離</p>
+    </section>
+  </main>
+
+  <aside class="panel">
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="loc" class="on">場所</button>
+      <button role="tab" data-tab="cam">カメラ</button>
+      <button role="tab" data-tab="obj">人・物</button>
+      <button role="tab" data-tab="move">カメラワーク</button>
+      <button role="tab" data-tab="sun">太陽・光</button>
+      <button role="tab" data-tab="shots">ショット<span id="shotCount"></span></button>
+    </nav>
+
+    <section data-pane="loc" class="pane on">
+      <h3>場所を検索</h3>
+      <form id="fSearch" class="row"><input id="iQuery" type="search" placeholder="例：東京駅、Times Square、Trocadéro" autocomplete="off"><button>検索</button></form>
+      <ul id="results" class="results"></ul>
+      <h3>緯度経度で移動</h3>
+      <input id="iCoord" placeholder="35.6812, 139.7656 ／ GoogleマップのURL ／ 度分秒">
+      <div class="row2"><button id="bToTgt">注視点をここに</button><button id="bToCam">カメラをここに</button></div>
+      <p class="note">GoogleマップのURL（@緯度,経度 を含むもの）や度分秒表記も貼り付けできます。</p>
+      <h3>主要都市プリセット</h3>
+      <select id="sCity"></select>
+      <div id="spots" class="spots"></div>
+      <h3>位置情報</h3>
+      <dl class="kv" id="locKv"></dl>
+      <label class="lbl">タイムゾーン<select id="sTz"></select></label>
+    </section>
+
+    <section data-pane="cam" class="pane">
+      <h3>配置</h3>
+      <div class="row2"><button id="bPlaceCam">地図クリックでカメラ</button><button id="bPlaceTgt">地図クリックで注視点</button></div>
+      <label class="lbl">カメラを動かすとき
+        <select id="sFollow"><option value="target">注視点を見続ける</option><option value="heading">向きを保ったまま動く</option></select></label>
+      <p class="note">平面図の赤いカメラと照準（注視点）はドラッグで動かせます。下のカメラビューをドラッグすると向きが変わります。</p>
+      <h3>レンズ・センサー</h3>
+      <label class="lbl">センサー<select id="sSensor"></select></label>
+      <label class="lbl">焦点距離 <output id="oFocal"></output><input type="range" id="iFocal" min="0" max="1000" step="1"></label>
+      <div class="chips" id="focalChips"></div>
+      <label class="lbl">アスペクト比<select id="sAspect"></select></label>
+      <div class="row2">
+        <label class="lbl">カメラ高 (m)<input type="number" id="iCamH" min="0" max="2000" step="0.1"></label>
+        <label class="lbl">注視点の高さ (m)<input type="number" id="iTgtH" min="-50" max="2000" step="0.1"></label>
+      </div>
+      <dl class="kv" id="camKv"></dl>
+      <h3>外部で確認</h3>
+      <div class="links" id="extLinks"></div>
+    </section>
+
+    <section data-pane="obj" class="pane">
+      <h3>追加する（注視点の近くに置かれます）</h3>
+      <div class="objadd" id="objAdd"></div>
+      <label class="chk"><input type="checkbox" id="cObjClick"> 地図クリックで置く（選んだ種類）</label>
+      <h3>配置中のオブジェクト</h3>
+      <ul class="objlist" id="objList"></ul>
+      <p class="note">「主役」にした人・物はトラッキングでカメラと一緒に動きます。影は太陽の位置から計算しています。</p>
+    </section>
+
+    <section data-pane="move" class="pane">
+      <div id="moveCards"></div>
+      <h3>再生設定</h3>
+      <label class="lbl">長さ <output id="oDur"></output><input type="range" id="iDur" min="1" max="12" step="0.5"></label>
+      <label class="lbl">強さ <output id="oAmt"></output><input type="range" id="iAmt" min="0.3" max="2" step="0.1"></label>
+      <label class="chk"><input type="checkbox" id="cLoop"> くり返す</label>
+      <div class="row2"><button class="primary" id="bMovePlay">▶ 再生</button><button id="bMoveRec">● 録画して保存</button></div>
+      <p class="note">再生後は元の構図に戻ります。平面図の点線がカメラの動く軌跡です。</p>
+    </section>
+
+    <section data-pane="sun" class="pane">
+      <h3>1日の太陽高度</h3>
+      <div class="chart"><svg id="sunChart" role="img" aria-label="太陽高度のグラフ"></svg></div>
+      <div class="legend"><span class="lg gold"></span>ゴールデンアワー <span class="lg blue"></span>ブルーアワー</div>
+      <div class="chips" id="sunJumps"></div>
+      <dl class="kv" id="sunKv"></dl>
+      <label class="chk"><input type="checkbox" id="cRays" checked> 平面図に太陽・月の方位を表示</label>
+    </section>
+
+    <section data-pane="shots" class="pane">
+      <h3>現在の構図を保存</h3>
+      <input id="iShotName" placeholder="ショット名（例：S12 駅舎前・朝）">
+      <textarea id="iShotMemo" rows="2" placeholder="メモ（許可、機材、注意点など）"></textarea>
+      <button class="primary wide" id="bSaveShot">ショットリストに追加</button>
+      <ul id="shotList" class="shots"></ul>
+      <h3>書き出し・共有</h3>
+      <div class="row2"><button id="bExpJson">JSON書き出し</button><button id="bExpCsv">CSV書き出し</button></div>
+      <div class="row2"><label class="filebtn">JSON読み込み<input type="file" id="iImport" accept=".json,application/json"></label><button id="bShare">共有リンクをコピー</button></div>
+    </section>
+  </aside>
+</div>
+
+<div class="dlg" id="keyDlg" hidden>
+  <form class="dlgbox" id="keyForm">
+    <h2>Google フォトリアル3Dを使う</h2>
+    <p>実写の3D都市モデル（Google Photorealistic 3D Tiles）で表示します。ご自身の Google Maps Platform APIキー（Map Tiles API を有効化したもの）が必要です。利用量に応じて Google から課金されます。</p>
+    <label class="lbl">APIキー<input id="iKey" type="password" autocomplete="off" placeholder="AIza…"></label>
+    <p class="note">キーはこのブラウザ内だけに保存し、共有リンクやショットには含めません。<a href="https://developers.google.com/maps/documentation/tile/3d-tiles" target="_blank" rel="noopener">取得方法（Google）</a></p>
+    <div class="row2"><button type="button" id="bKeyCancel">やめる</button><button class="primary">保存して表示</button></div>
+    <button type="button" class="linkbtn" id="bKeyClear">保存したキーを削除</button>
+  </form>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/suncalc.js"></script>
+<script src="cities.js"></script>
+<script src="lh-core.js"></script>
+<script src="view3d-maplibre.js"></script>
+<script src="view3d-cesium.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
