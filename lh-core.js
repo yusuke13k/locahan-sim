@@ -144,6 +144,40 @@ function project(V, o, frame, p) {
   return { x: frame.x + frame.w / 2 + x * fp / z, y: frame.y + frame.h / 2 - y * fp / z, z };
 }
 
+// --- 地面の高さ（日本国内）：国土地理院の標高タイル ＋ ジオイド高 = 楕円体高 ---
+let geoidGrid = null;
+function geoidAt(lat, lng) {
+  const G = window.GEOID_JP; if (!G) return null;
+  if (!geoidGrid) { const bin = atob(G.b64), a = new Int16Array(bin.length / 2); for (let i = 0; i < a.length; i++) a[i] = (bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8)) << 16 >> 16; geoidGrid = a; }
+  const y = (lat - G.lat0) / G.step, x = (lng - G.lng0) / G.step;
+  if (y < 0 || x < 0 || y > G.rows - 1 || x > G.cols - 1) return null;
+  const i = Math.min(Math.floor(y), G.rows - 2), j = Math.min(Math.floor(x), G.cols - 2), fy = y - i, fx = x - j;
+  const v = (r, c) => geoidGrid[r * G.cols + c] / 100;
+  return (v(i, j) * (1 - fx) + v(i, j + 1) * fx) * (1 - fy) + (v(i + 1, j) * (1 - fx) + v(i + 1, j + 1) * fx) * fy;
+}
+const demCache = new Map();
+function demTile(url) {
+  if (demCache.has(url)) return demCache.get(url);
+  const p = new Promise(res => {
+    const img = new Image(); img.crossOrigin = 'anonymous';
+    img.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = 256; const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0); res(ctx.getImageData(0, 0, 256, 256).data); } catch { res(null); } };
+    img.onerror = () => res(null); img.src = url;
+  });
+  demCache.set(url, p); return p;
+}
+// 国土地理院 標高タイル（PNG）の画素値 → 標高[m]。無効値は null
+async function demAt(lat, lng) {
+  for (const [z, kind] of [[15, 'dem5a_png'], [14, 'dem_png']]) {
+    const n = 2 ** z, xt = (lng + 180) / 360 * n, yt = (1 - Math.log(Math.tan(rad(lat)) + 1 / Math.cos(rad(lat))) / Math.PI) / 2 * n;
+    const tx = Math.floor(xt), ty = Math.floor(yt), px = Math.floor((xt - tx) * 256), py = Math.floor((yt - ty) * 256);
+    const d = await demTile(`https://cyberjapandata.gsi.go.jp/xyz/${kind}/${z}/${tx}/${ty}.png`); if (!d) continue;
+    const k = (py * 256 + px) * 4, x = d[k] * 65536 + d[k + 1] * 256 + d[k + 2];
+    if (x === 8388608) continue;
+    return (x < 8388608 ? x : x - 16777216) * 0.01;
+  }
+  return null;
+}
+
 window.LH = { R_EARTH, rad, deg, clamp, lerp, norm360, angDiff, pad, esc, fmtM, dirName, distance, bearing, dest, offset, enu,
-  tzParts, tzOffsetMin, localToDate, validDate, fmtTime, localMinutes, todayIn, nowMinutesIn, parseCoord, optics, typeOf, partRing, hull, objectFeatures, project };
+  tzParts, tzOffsetMin, localToDate, validDate, fmtTime, localMinutes, todayIn, nowMinutesIn, parseCoord, optics, typeOf, partRing, hull, objectFeatures, project, geoidAt, demAt };
 })();

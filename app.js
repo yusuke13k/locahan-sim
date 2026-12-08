@@ -54,7 +54,7 @@ function spotState(spot, tz) {
 }
 const first = window.CITY_PRESETS[0];
 const DEFAULT = Object.assign({ sensor: 'ff', aspect: '16:9', date: L.todayIn(first.tz), minutes: L.nowMinutesIn(first.tz),
-  follow: 'target', engine: 'maplibre', base: 'auto', light: true, rays: true, split: 0.5, tzManual: false,
+  follow: 'target', engine: 'plateau', groundAdj: 0, base: 'auto', light: true, rays: true, split: 0.5, tzManual: false,
   move: { id: 'dollyZoom', dur: 4, amt: 1, loop: false } }, spotState(first.spots[0], first.tz));
 let S = Object.assign({}, DEFAULT, store.get(KEY_STATE, {}));
 S.move = Object.assign({}, DEFAULT.move, S.move || {});
@@ -227,17 +227,27 @@ let view = null, viewErr = false;
 function createView(kind) {
   if (view) { try { view.destroy(); } catch { /* 無視 */ } }
   const box = $('view3d'); box.innerHTML = '';
-  const cb = { onError: e => onViewError(e), onStatus: s => { $('vStatus').hidden = !s; $('vStatus').textContent = s; }, onGround: () => renderAll(false) };
+  const cb = { onError: e => onViewError(e), onStatus: s => { $('vStatus').hidden = !s; $('vStatus').textContent = s; }, onGround: () => renderAll(false),
+    onInfo: s => { viewInfo = s; setCredit(); } };
   const key = store.get(KEY_GKEY, '');
-  if (kind === 'google' && key && window.LHViews.CesiumView) view = new window.LHViews.CesiumView(box, Object.assign({ key }, cb));
+  viewInfo = ''; $('vStatus').hidden = true;
+  if (kind === 'google' && key && window.LHViews.CesiumView) view = new window.LHViews.CesiumView(box, Object.assign({ key, source: 'google' }, cb));
+  else if (kind === 'plateau' && window.LHViews.CesiumView) view = new window.LHViews.CesiumView(box, Object.assign({ source: 'plateau' }, cb));
   else view = new window.LHViews.MapLibreView(box, Object.assign({ style: CONFIG.style, satellite: CONFIG.esri, center: S.tgt }, cb));
-  viewErr = false;
-  view.ready.then(() => { applyBase(); renderAll(true); }).catch(() => {});
+  viewErr = false; setCredit();
+  $('adjRow').hidden = view.kind !== 'plateau';
+  view.ready.then(() => { applyBase(); renderAll(true); }).catch(e => onViewError(e));
   applyBase();
 }
+let viewInfo = '';
+function setCredit() {
+  const el = $('vCredit'), k = view && view.kind;
+  const txt = k === 'plateau' ? '3D都市モデル：国土交通省 PLATEAU（CC BY 4.0）・写真：国土地理院' + (viewInfo ? ' ・ ' + viewInfo : '') : '';
+  el.textContent = txt; el.hidden = !txt;
+}
 function onViewError(e) {
-  if (view && view.kind === 'google' && !viewErr) {
-    viewErr = true; toast('Google フォトリアル3Dを表示できません（' + String(e && e.message || e).slice(0, 60) + '）。標準3Dに戻します');
+  if (view && (view.kind === 'google' || view.kind === 'plateau') && !viewErr) {
+    viewErr = true; toast((view.kind === 'google' ? 'Google フォトリアル3D' : 'PLATEAU') + 'を表示できません（' + String(e && e.message || e).slice(0, 60) + '）。標準3Dに戻します');
     S.engine = 'maplibre'; $('sEngine').value = 'maplibre'; createView('maplibre');
   }
 }
@@ -261,7 +271,7 @@ function renderAll(full, Vin) {
   drawPlan(V, o, sun, moon, features);
   // カメラビュー
   const fb = $('fbox'); fb.style.left = fr.x + 'px'; fb.style.top = fr.y + 'px'; fb.style.width = fr.w + 'px'; fb.style.height = fr.h + 'px';
-  if (view) view.render(V, o, fr, { sun, date, light: S.light, phase: phaseOf(sun.alt), objKey, objects: V.objects, features: features || view._lastFeatures || L.objectFeatures(V.objects, sun) });
+  if (view) view.render(V, o, fr, { groundAdj: S.groundAdj || 0, sun, date, light: S.light, phase: phaseOf(sun.alt), objKey, objects: V.objects, features: features || view._lastFeatures || L.objectFeatures(V.objects, sun) });
   if (view && features) view._lastFeatures = features;
   const vb = $('view3d'); vb.classList.toggle('blur', V.blur > 0.2); vb.style.setProperty('--blur', (V.blur || 0).toFixed(1) + 'px');
   applyTint(sun);
@@ -553,6 +563,7 @@ function syncInputs() {
   $('iDur').value = S.move.dur; $('oDur').textContent = S.move.dur + ' 秒';
   $('iAmt').value = S.move.amt; $('oAmt').textContent = '×' + (+S.move.amt).toFixed(1);
   $('cLoop').checked = S.move.loop;
+  $('iAdj').value = S.groundAdj || 0; $('oAdj').textContent = ((S.groundAdj || 0) >= 0 ? '+' : '') + (+(S.groundAdj || 0)).toFixed(1) + ' m';
   document.querySelectorAll('.mcard').forEach(c => c.classList.toggle('on', c.dataset.id === S.move.id));
   movePath(S.move.id);
 }
@@ -672,6 +683,7 @@ function buildUi() {
   $('sSensor').onchange = () => { S.sensor = $('sSensor').value; renderAll(true); };
   $('sAspect').onchange = () => { S.aspect = $('sAspect').value; renderAll(true); };
   $('sFollow').onchange = () => { S.follow = $('sFollow').value; persist(); };
+  $('iAdj').oninput = () => { S.groundAdj = +$('iAdj').value; $('oAdj').textContent = (S.groundAdj >= 0 ? '+' : '') + S.groundAdj.toFixed(1) + ' m'; schedule(); };
   $('iCamH').onchange = () => { S.cam.h = clamp(+$('iCamH').value || 0, 0, 2000); renderAll(true); };
   $('iTgtH').onchange = () => { S.tgt.h = clamp(+$('iTgtH').value || 0, -50, 2000); renderAll(true); };
   $('bPlaceCam').onclick = () => setPlaceMode(placeMode === 'cam' ? null : 'cam');
@@ -814,8 +826,8 @@ readHash();
 buildUi();
 bindViewDrag();
 bindSplitter();
-createView(S.engine === 'google' && store.get(KEY_GKEY, '') ? 'google' : 'maplibre');
-if (S.engine === 'google' && !store.get(KEY_GKEY, '')) S.engine = 'maplibre';
+if (S.engine === 'google' && !store.get(KEY_GKEY, '')) S.engine = 'plateau';
+createView(S.engine);
 syncInputs();
 renderShots();
 renderAll(true);

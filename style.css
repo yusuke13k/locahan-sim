@@ -112,7 +112,7 @@ textarea{margin-top:6px;resize:vertical}
 .vctl{position:absolute;right:10px;top:10px;display:flex;gap:6px}
 .vctl button{background:rgba(18,20,23,.85);min-height:34px;font-size:12.5px;padding:4px 10px}
 .vhint{position:absolute;right:12px;bottom:4px;margin:0;font-size:11px;color:rgba(255,255,255,.55);pointer-events:none}
-.movehud{position:absolute;left:10px;top:10px;background:rgba(18,20,23,.88);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:700}
+.movehud{position:absolute;left:50%;transform:translateX(-50%);top:10px;white-space:nowrap;background:rgba(18,20,23,.88);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:700}
 .movehud .rec{color:var(--acc);margin-right:6px}
 .vstatus{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(18,20,23,.9);padding:10px 16px;border-radius:var(--r);font-size:13px}
 
@@ -162,6 +162,7 @@ textarea{margin-top:6px;resize:vertical}
 .dlgbox p{font-size:13px;color:var(--mute);margin:0 0 8px}
 .dlgbox a{color:var(--acc2)}
 .linkbtn{background:none;border:0;color:var(--mute);font-size:12px;text-decoration:underline;margin-top:8px;padding:4px 0;min-height:auto}
+.vcredit{position:absolute;left:10px;top:10px;max-width:calc(100% - 130px);font-size:10.5px;color:rgba(255,255,255,.8);text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gcredit{position:absolute;right:8px;bottom:6px;background:rgba(255,255,255,.85);color:#222;font-size:11px;padding:1px 6px;border-radius:3px;pointer-events:none;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sel{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);white-space:nowrap}
 .sel select{min-height:32px;padding:3px 6px;font-size:12.5px;width:auto}

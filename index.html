@@ -14,7 +14,7 @@
 <header class="top">
   <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 10l6-3v10l-6-3z" fill="currentColor"/></svg><b>ロケハンシム</b><span>構図チェック v0.2</span></div>
   <div class="tools">
-    <label class="sel" title="下段カメラビューの3D表示"><span>3D</span><select id="sEngine"><option value="maplibre">標準（OSM建物）</option><option value="google">Google フォトリアル</option></select></label>
+    <label class="sel" title="下段カメラビューの3D表示"><span>3D</span><select id="sEngine"><option value="plateau">PLATEAU（国内・無料）</option><option value="google">Google フォトリアル</option><option value="maplibre">標準（OSM建物）</option></select></label>
     <label class="sel" title="上段の平面図の背景"><span>平面図</span><select id="sBase"><option value="auto">航空写真（自動）</option><option value="gsi">地理院 写真</option><option value="esri">Esri 写真</option><option value="map">地図</option></select></label>
     <button class="tg on" id="tLight" title="時刻に応じた光と色">光の再現</button>
   </div>
@@ -42,6 +42,7 @@
       <div id="labels"></div>
       <div class="movehud" id="moveHud" hidden></div>
       <div class="vstatus" id="vStatus" hidden></div>
+      <div class="vcredit" id="vCredit" hidden></div>
       <div class="vctl">
         <button id="bShot" title="フレーム内を画像保存">画像保存</button>
       </div>
@@ -90,6 +91,7 @@
         <label class="lbl">カメラ高 (m)<input type="number" id="iCamH" min="0" max="2000" step="0.1"></label>
         <label class="lbl">注視点の高さ (m)<input type="number" id="iTgtH" min="-50" max="2000" step="0.1"></label>
       </div>
+      <label class="lbl" id="adjRow" hidden>地面の高さ補正（PLATEAU） <output id="oAdj"></output><input type="range" id="iAdj" min="-5" max="5" step="0.1"></label>
       <dl class="kv" id="camKv"></dl>
       <h3>外部で確認</h3>
       <div class="links" id="extLinks"></div>
@@ -152,6 +154,7 @@
 <script src="vendor/maplibre-gl.js"></script>
 <script src="vendor/suncalc.js"></script>
 <script src="cities.js"></script>
+<script src="geoid-jp.js"></script>
 <script src="lh-core.js"></script>
 <script src="view3d-maplibre.js"></script>
 <script src="view3d-cesium.js"></script>
