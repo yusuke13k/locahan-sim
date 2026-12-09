@@ -4,7 +4,8 @@
  */
 (() => {
 'use strict';
-const { rad, offset, typeOf, distance, geoidAt, demAt } = window.LH;
+const L = window.LH;
+const { rad, deg, offset, typeOf, distance, geoidAt, demAt, angDiff } = L;
 const CESIUM_VER = '1.147.0';
 const BASE = `https://cdn.jsdelivr.net/npm/cesium@${CESIUM_VER}/Build/Cesium/`;
 const PLATEAU_CATALOG = 'https://api.plateauview.mlit.go.jp/datacatalog/plateau-datasets';
@@ -83,6 +84,7 @@ class CesiumView {
     v.scene.skyAtmosphere.show = true;
     v.clock.shouldAnimate = false;
     v.shadowMap.softShadows = true; v.shadowMap.maximumDistance = 400;
+    this.setupLighting(v, C, plateau);
     if (plateau) {
       v.imageryLayers.addImageryProvider(new C.UrlTemplateImageryProvider({ url: GSI_PHOTO, maximumLevel: 18, credit: '国土地理院' }));
       v.scene.globe.depthTestAgainstTerrain = true;
@@ -124,6 +126,7 @@ class CesiumView {
         if (this.tilesets.has(d.url)) continue;
         const ts = await C.Cesium3DTileset.fromUrl(d.url, { maximumScreenSpaceError: window.innerWidth < 820 ? 12 : 6, shadows: C.ShadowMode.ENABLED });
         if (!this.viewer) return;
+        if (this.ambient) ts.customShader = this.ambient;
         v.scene.primitives.add(ts); this.tilesets.set(d.url, ts);
       }
       this.cfg.onInfo && this.cfg.onInfo(info.join(' ／ '));
@@ -140,6 +143,72 @@ class CesiumView {
     const h = this.baseGround + this.adj; if (this.terrainH !== null && Math.abs(h - this.terrainH) < 0.01) return;
     this.terrainH = h; const arr = new Float32Array(16 * 16).fill(h);
     v.terrainProvider = new C.CustomHeightmapTerrainProvider({ width: 16, height: 16, callback: () => arr });
+  }
+  // ===== 自然光：HDR・大気の散乱・太陽光の色・環境の陰（AO）・逆光のフレア =====
+  setupLighting(v, C, plateau) {
+    const sc = v.scene, desktop = window.innerWidth >= 820;
+    try {
+      if (sc.highDynamicRangeSupported !== false) sc.highDynamicRange = true;
+      if (C.Tonemapper && C.Tonemapper.PBR_NEUTRAL !== undefined) sc.postProcessStages.tonemapper = C.Tonemapper.PBR_NEUTRAL;
+      if (sc.atmosphere && C.DynamicAtmosphereLightingType) sc.atmosphere.dynamicLighting = C.DynamicAtmosphereLightingType.SUNLIGHT;
+      sc.skyAtmosphere.perFragmentAtmosphere = true;
+      sc.light = new C.SunLight({ color: C.Color.WHITE, intensity: 2.0 });
+      sc.sun.show = true; sc.sun.glowFactor = 1.4;
+      sc.fog.enabled = true; sc.fog.density = 0.00025;
+      v.shadowMap.size = desktop ? 4096 : 2048; v.shadowMap.normalOffset = true;
+      if (plateau) {
+        const g = sc.globe;
+        g.enableLighting = true; g.dynamicAtmosphereLighting = true; g.dynamicAtmosphereLightingFromSun = true;
+        g.lightingFadeOutDistance = 1e7; g.lightingFadeInDistance = 2e7; g.nightFadeOutDistance = 1; g.nightFadeInDistance = 2;
+      }
+      // 日陰の面にも空からの光（天空光）が回り込むよう、建物に環境光を足すシェーダー
+      this.ambient = new C.CustomShader({
+        uniforms: { u_ambient: { type: C.UniformType.VEC3, value: new C.Cartesian3(0.25, 0.3, 0.38) } },
+        fragmentShaderText: 'void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) { material.emissive += material.diffuse * u_ambient; }'
+      });
+      // 建物の入り隅や足元に落ちる柔らかい陰（負荷が高いのでPCのみ）
+      const ao = sc.postProcessStages.ambientOcclusion;
+      if (ao && desktop) { ao.enabled = true; ao.uniforms.intensity = 2.2; ao.uniforms.bias = 0.1; ao.uniforms.lengthCap = 0.3; ao.uniforms.stepSize = 1.6; ao.uniforms.blurStepSize = 0.86; }
+      // 太陽が画面に入るときのレンズフレア
+      if (C.PostProcessStageLibrary.isLensFlareSupported ? C.PostProcessStageLibrary.isLensFlareSupported(sc) : true) {
+        this.flare = sc.postProcessStages.add(C.PostProcessStageLibrary.createLensFlareStage());
+        this.flare.uniforms.intensity = 3.0; this.flare.uniforms.distortion = 8.0; this.flare.uniforms.ghostDispersal = 0.4;
+        this.flare.uniforms.haloWidth = 0.4; this.flare.uniforms.dirtAmount = 0.25; this.flare.uniforms.earthRadius = C.Ellipsoid.WGS84.maximumRadius;
+        this.flare.enabled = false;
+      }
+    } catch (e) { /* 対応していない環境では標準の光のまま */ }
+  }
+  applyLight(sc, o) {
+    const C = window.Cesium, v = this.viewer, lm = sc.lm; if (!lm) return;
+    try {
+      const on = !!sc.light;
+      v.scene.light.color = on ? C.Color.fromCssColorString(lm.sun) : C.Color.WHITE;
+      v.scene.light.intensity = on ? 0.6 + 1.6 * lm.sunI : 2.0;
+      // 太陽が低い・夜は露出を上げすぎない。夕方はわずかに明るめにして色を残す
+      v.scene.postProcessStages.exposure = on ? 1.0 + 0.25 * lm.warm - 0.35 * lm.night : 1.0;
+      v.shadows = on && sc.sun.alt > 0.5;
+      v.shadowMap.darkness = 0.3 + 0.35 * (1 - lm.shadow / 0.55);
+      // 天空光：昼は青みの柔らかい光、夕方は暖色、夜はほぼなし
+      if (this.ambient) {
+        const k = on ? 0.6 * (1 - 0.8 * lm.night) : 0.45, sky = C.Color.fromCssColorString(on ? L.mixHex(lm.skyTop, lm.horizon, 0.5) : '#9fb4cc');
+        this.ambient.setUniform('u_ambient', new C.Cartesian3(sky.red * k, sky.green * k, sky.blue * k));
+      }
+      // 空：日没前後までは太陽の位置から計算した大気の色。日没後は大気を暗く青く寄せ、星は深夜だけ出す
+      const sa = v.scene.skyAtmosphere, alt = sc.sun.alt;
+      if (C.DynamicAtmosphereLightingType && v.scene.atmosphere) {
+        const twilight = on && alt < -1.5;
+        v.scene.atmosphere.dynamicLighting = twilight ? C.DynamicAtmosphereLightingType.NONE : C.DynamicAtmosphereLightingType.SUNLIGHT;
+        if (v.scene.globe) { v.scene.globe.dynamicAtmosphereLighting = !twilight; v.scene.globe.enableLighting = !twilight; }
+        sa.brightnessShift = twilight ? -Math.min(0.85, 0.25 + 0.6 * lm.night) : 0;
+        sa.saturationShift = twilight ? -0.2 : 0;
+        sa.hueShift = twilight ? 0.02 : 0;
+      }
+      v.scene.skyBox.show = on && alt < -10;
+      if (this.flare) {
+        const inView = sc.sun.alt > -0.5 && angDiff(o.heading, sc.sun.az) < o.hfov / 2 + 5 && Math.abs(sc.sun.alt - o.tilt) < o.vfov / 2 + 5;
+        this.flare.enabled = on && inView;
+      }
+    } catch (e) { /* 無視 */ }
   }
   status(s) { this.cfg.onStatus && this.cfg.onStatus(s); }
 
@@ -188,7 +257,7 @@ class CesiumView {
       if (this.source === 'google') this.status('');
     }
     v.clock.currentTime = C.JulianDate.fromDate(sc.date);
-    v.shadows = !!sc.light && sc.sun.alt > 0;
+    this.applyLight(sc, o);
     const k = sc.objKey + '|' + this.groundVer;
     if (k !== this.builtKey) { this.builtKey = k; this.buildObjects(sc.objects); }
     v.scene.requestRender();

@@ -178,6 +178,36 @@ async function demAt(lat, lng) {
   return null;
 }
 
+// --- 自然光のモデル：太陽高度から光の色・強さ・空の色・色かぶりを連続的に決める ---
+// 実際の空の見え方（昼の白色光 → 夕方の橙 → 日没後の青 → 夜）を参考にしたキーフレームを線形補間する
+const LKEYS = [
+  //  高度,  太陽光の色,  強さ, 空(天頂), 空(地平),  影の濃さ, 暖色度, 夜度
+  [-18, '#2a3560', 0.05, '#03050c', '#0a1024', 0.00, 0.0, 1.0],
+  [-9,  '#3a4a86', 0.08, '#0b1430', '#25346a', 0.00, 0.0, 0.85],
+  [-6,  '#5868b0', 0.12, '#16245a', '#4a5aa0', 0.00, 0.1, 0.62],
+  [-3,  '#c07a78', 0.22, '#2c3f86', '#d0806a', 0.05, 0.6, 0.38],
+  [0,   '#ff8a4a', 0.45, '#4c64a8', '#ff9e64', 0.15, 1.0, 0.16],
+  [3,   '#ffa95e', 0.75, '#5f80c4', '#ffc08a', 0.30, 0.9, 0.05],
+  [8,   '#ffcf9a', 1.00, '#6693d6', '#f6d9b8', 0.42, 0.55, 0.0],
+  [20,  '#fff0dc', 1.25, '#5b95e2', '#d6e6f4', 0.50, 0.15, 0.0],
+  [45,  '#ffffff', 1.40, '#4a8be0', '#dbe9f6', 0.55, 0.0, 0.0]
+];
+const hex2rgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const rgb2hex = c => '#' + c.map(v => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')).join('');
+const mixHex = (a, b, t) => { const A = hex2rgb(a), B = hex2rgb(b); return rgb2hex(A.map((v, i) => lerp(v, B[i], t))); };
+function lightModel(alt) {
+  const a = clamp(alt, -18, 45);
+  let i = 0; while (i < LKEYS.length - 2 && a > LKEYS[i + 1][0]) i++;
+  const k0 = LKEYS[i], k1 = LKEYS[i + 1], t = clamp((a - k0[0]) / (k1[0] - k0[0]), 0, 1);
+  const m = { sun: mixHex(k0[1], k1[1], t), sunI: lerp(k0[2], k1[2], t), skyTop: mixHex(k0[3], k1[3], t), horizon: mixHex(k0[4], k1[4], t),
+    shadow: lerp(k0[5], k1[5], t), warm: lerp(k0[6], k1[6], t), night: lerp(k0[7], k1[7], t) };
+  // 画面全体の色かぶり：夜〜薄明は青く暗く（乗算）、夕方は橙（ソフトライト）
+  if (m.night > 0.02) { const c = hex2rgb(mixHex('#5a6fb8', '#0b1230', clamp((m.night - 0.3) / 0.7, 0, 1))); m.tint = { color: `rgba(${c[0]},${c[1]},${c[2]},${(0.15 + 0.55 * m.night).toFixed(3)})`, blend: 'multiply' }; }
+  else if (m.warm > 0.05) m.tint = { color: `rgba(255,140,60,${(0.22 * m.warm).toFixed(3)})`, blend: 'soft-light' };
+  else m.tint = null;
+  return m;
+}
+
 window.LH = { R_EARTH, rad, deg, clamp, lerp, norm360, angDiff, pad, esc, fmtM, dirName, distance, bearing, dest, offset, enu,
-  tzParts, tzOffsetMin, localToDate, validDate, fmtTime, localMinutes, todayIn, nowMinutesIn, parseCoord, optics, typeOf, partRing, hull, objectFeatures, project, geoidAt, demAt };
+  tzParts, tzOffsetMin, localToDate, validDate, fmtTime, localMinutes, todayIn, nowMinutesIn, parseCoord, optics, typeOf, partRing, hull, objectFeatures, project, geoidAt, demAt, lightModel, mixHex };
 })();

@@ -271,7 +271,8 @@ function renderAll(full, Vin) {
   drawPlan(V, o, sun, moon, features);
   // カメラビュー
   const fb = $('fbox'); fb.style.left = fr.x + 'px'; fb.style.top = fr.y + 'px'; fb.style.width = fr.w + 'px'; fb.style.height = fr.h + 'px';
-  if (view) view.render(V, o, fr, { groundAdj: S.groundAdj || 0, sun, date, light: S.light, phase: phaseOf(sun.alt), objKey, objects: V.objects, features: features || view._lastFeatures || L.objectFeatures(V.objects, sun) });
+  const lm = L.lightModel(sun.alt);
+  if (view) view.render(V, o, fr, { lm, groundAdj: S.groundAdj || 0, sun, date, light: S.light, phase: phaseOf(sun.alt), objKey, objects: V.objects, features: features || view._lastFeatures || L.objectFeatures(V.objects, sun) });
   if (view && features) view._lastFeatures = features;
   const vb = $('view3d'); vb.classList.toggle('blur', V.blur > 0.2); vb.style.setProperty('--blur', (V.blur || 0).toFixed(1) + 'px');
   applyTint(sun);
@@ -343,11 +344,13 @@ function syncObjMarkers(objs) {
     m.el.classList.toggle('sel', ob.id === selObj);
   }
 }
+// 画面全体の色かぶり（自然光モデル）。実写系の3D表示は空や陰影が自前で変わるので、夕方の暖色は弱めにかける
 function applyTint(sun) {
-  const tint = $('tint');
-  if (!S.light) { tint.style.background = 'none'; return; }
-  const T = { day: ['none', 'normal'], golden: ['rgba(255,140,50,.2)', 'soft-light'], blue: ['rgba(40,70,170,.4)', 'multiply'], night: ['rgba(8,14,40,.6)', 'multiply'] }[phaseOf(sun.alt)];
-  tint.style.background = T[0]; tint.style.mixBlendMode = T[1];
+  const tint = $('tint'), lm = L.lightModel(sun.alt), real = view && view.kind !== 'maplibre';
+  if (!S.light || !lm.tint) { tint.style.background = 'none'; tint.style.mixBlendMode = 'normal'; return; }
+  let col = lm.tint.color;
+  if (real && lm.tint.blend === 'soft-light') col = col.replace(/,([\d.]+)\)$/, (m0, a) => ',' + (a * 0.5).toFixed(3) + ')');
+  tint.style.background = col; tint.style.mixBlendMode = lm.tint.blend;
 }
 function drawLabels(V, o, fr) {
   const out = [];
